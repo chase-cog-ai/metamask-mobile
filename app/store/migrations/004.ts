@@ -1,15 +1,40 @@
+// TODO(ts-migration): `NetworksChainId` is no longer exported by @metamask/controller-utils, so it is `undefined` at runtime; the import is kept unchanged to preserve this migration's behavior.
+// @ts-expect-error -- see TODO above
 import { NetworksChainId } from '@metamask/controller-utils';
 
-export default function migrate(state) {
+/** Assets keyed by account address, then by network type (or chain ID once migrated). */
+type LegacyAssetsByAddress = Record<string, Record<string, unknown>>;
+
+interface MigrationState {
+  engine: {
+    backgroundState: {
+      TokensController: {
+        allTokens: LegacyAssetsByAddress;
+        [key: string]: unknown;
+      };
+      CollectiblesController: {
+        allCollectibleContracts: LegacyAssetsByAddress;
+        allCollectibles: LegacyAssetsByAddress;
+        [key: string]: unknown;
+      };
+      PreferencesController: {
+        frequentRpcList: { chainId: string }[];
+      };
+    };
+  };
+}
+
+export default function migrate(persistedState: unknown) {
+  const state = persistedState as MigrationState;
   const { allTokens } = state.engine.backgroundState.TokensController;
   const { allCollectibleContracts, allCollectibles } =
     state.engine.backgroundState.CollectiblesController;
   const { frequentRpcList } =
     state.engine.backgroundState.PreferencesController;
 
-  const newAllCollectibleContracts = {};
-  const newAllCollectibles = {};
-  const newAllTokens = {};
+  const newAllCollectibleContracts: LegacyAssetsByAddress = {};
+  const newAllCollectibles: LegacyAssetsByAddress = {};
+  const newAllTokens: LegacyAssetsByAddress = {};
 
   Object.keys(allTokens).forEach((address) => {
     newAllTokens[address] = {};

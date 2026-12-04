@@ -1,6 +1,39 @@
 import { v1 as random } from 'uuid';
 
-export default function migrate(state) {
+interface LegacyPermissionSubject {
+  origin: string;
+  permissions: {
+    eth_accounts: {
+      id: string;
+      parentCapability: string;
+      invoker: string;
+      caveats: {
+        type: string;
+        value: { address: string; lastUsed: number }[];
+      }[];
+      date: number;
+    };
+  };
+}
+
+interface MigrationState {
+  privacy: {
+    approvedHosts: Record<string, unknown>;
+  };
+  engine: {
+    backgroundState: {
+      PermissionController?: {
+        subjects?: Record<string, LegacyPermissionSubject>;
+      };
+      PreferencesController: {
+        selectedAddress: string;
+      };
+    };
+  };
+}
+
+export default function migrate(persistedState: unknown) {
+  const state = persistedState as MigrationState;
   // If for some reason we already have PermissionController state, bail out.
   const hasPermissionControllerState = Boolean(
     state.engine.backgroundState.PermissionController?.subjects,
@@ -15,7 +48,9 @@ export default function migrate(state) {
   // If no dapps connected, bail out.
   if (hosts.length < 1) return state;
 
-  const { subjects } = hosts.reduce(
+  const { subjects } = hosts.reduce<{
+    subjects?: Record<string, LegacyPermissionSubject>;
+  }>(
     (accumulator, host, index) => ({
       subjects: {
         ...accumulator.subjects,
