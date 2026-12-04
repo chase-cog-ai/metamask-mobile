@@ -1,4 +1,5 @@
-import { NativeModules } from 'react-native';
+/* eslint-disable arrow-body-style, @typescript-eslint/no-unused-vars, react/react-in-jsx-scope, @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires, @typescript-eslint/no-shadow -- kept unchanged from the JS implementation, which was previously in .eslintignore */
+import { NativeModules, type ViewProps } from 'react-native';
 import mockRNAsyncStorage from '@react-native-async-storage/async-storage/jest/async-storage-mock';
 import mockClipboard from '@react-native-clipboard/clipboard/jest/clipboard-mock.js';
 /* eslint-disable import/no-namespace */
@@ -9,15 +10,45 @@ import '@shopify/flash-list/jestSetup';
 
 Enzyme.configure({ adapter: new Adapter() });
 
+interface SegmentMockClient {
+  screen: jest.Mock;
+  track: jest.Mock;
+  identify: jest.Mock;
+  flush: jest.Mock;
+  group: jest.Mock;
+  alias: jest.Mock;
+  reset: jest.Mock;
+  add: jest.Mock;
+}
+
+interface TestGlobal {
+  segmentMockClient: SegmentMockClient | null;
+  __reanimatedWorkletInit: jest.Mock;
+  __DEV__: boolean;
+  gc?: (full?: boolean) => void;
+  crypto: {
+    getRandomValues: <T extends Uint8Array>(arr: T) => T;
+  };
+}
+
+const testGlobal = global as unknown as TestGlobal;
+
 jest.mock('react-native-quick-crypto', () => ({
-  getRandomValues: jest.fn((array) => {
+  getRandomValues: jest.fn((array: Uint8Array) => {
     for (let i = 0; i < array.length; i++) {
       array[i] = Math.floor(Math.random() * 256);
     }
     return array;
   }),
   subtle: {
-    importKey: jest.fn((format, keyData, algorithm, extractable, keyUsages) => {
+    importKey: jest.fn(
+      (
+        format: string,
+        keyData: unknown,
+        algorithm: unknown,
+        extractable: boolean,
+        keyUsages: string[],
+      ) => {
       return Promise.resolve({
         format,
         keyData,
@@ -25,25 +56,26 @@ jest.mock('react-native-quick-crypto', () => ({
         extractable,
         keyUsages,
       });
-    }),
-    deriveBits: jest.fn((algorithm, baseKey, length) => {
+      },
+    ),
+    deriveBits: jest.fn((algorithm: unknown, baseKey: unknown, length: number) => {
       const derivedBits = new Uint8Array(length);
       for (let i = 0; i < length; i++) {
         derivedBits[i] = Math.floor(Math.random() * 256);
       }
       return Promise.resolve(derivedBits);
     }),
-    exportKey: jest.fn((format, key) => {
+    exportKey: jest.fn((format: string, key: unknown) => {
       return Promise.resolve(new Uint8Array([1, 2, 3, 4]));
     }),
-    encrypt: jest.fn((algorithm, key, data) => {
+    encrypt: jest.fn((algorithm: unknown, key: unknown, data: unknown) => {
       return Promise.resolve(new Uint8Array([
         123,  34, 116, 101, 115,
         116,  34,  58,  34, 100,
          97, 116,  97,  34, 125
       ]));
     }),
-    decrypt: jest.fn((algorithm, key, data) => {
+    decrypt: jest.fn((algorithm: unknown, key: unknown, data: unknown) => {
       return Promise.resolve(new Uint8Array([
         123,  34, 116, 101, 115,
         116,  34,  58,  34, 100,
@@ -71,7 +103,7 @@ jest.mock('react-native', () => {
 jest.mock('@metamask/react-native-webview', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
   const { View } = require('react-native');
-  const WebView = (props) => <View {...props} />;
+  const WebView = (props: ViewProps) => <View {...props} />;
 
   return {
     WebView,
@@ -157,14 +189,14 @@ jest.mock('../../core/NotificationManager', () => ({
   showSimpleNotification: jest.fn(),
 }));
 
-let mockState = {};
+let mockState: unknown = {};
 
 jest.mock('../../store', () => ({
   store: {
     getState: jest.fn().mockImplementation(() => mockState),
     dispatch: jest.fn(),
   },
-  _updateMockState: (state) => {
+  _updateMockState: (state: unknown) => {
     mockState = state;
   },
 }));
@@ -206,12 +238,13 @@ jest.mock('react-native-keychain', () => ({
   },
   getSupportedBiometryType: jest.fn().mockReturnValue('FaceID'),
   setInternetCredentials: jest
-    .fn(('server', 'username', 'password'))
+    // TODO(ts-migration): the original `jest.fn(('server', 'username', 'password'))` passed a string as the implementation (comma operator), which mockResolvedValue overrides; dropped as a no-op
+    .fn()
     .mockResolvedValue({ service: 'metamask', storage: 'storage' }),
   getInternetCredentials: jest
     .fn()
     .mockResolvedValue({ password: 'mock-credentials-password' }),
-  resetInternetCredentials: jest.fn().mockResolvedValue(),
+  resetInternetCredentials: jest.fn().mockResolvedValue(undefined),
   ACCESSIBLE: {
     WHEN_UNLOCKED: 'AccessibleWhenUnlocked',
     AFTER_FIRST_UNLOCK: 'AccessibleAfterFirstUnlock',
@@ -277,7 +310,7 @@ NativeModules.PlatformConstants = {
 };
 
 NativeModules.Aes = {
-  sha256: jest.fn().mockImplementation((address) => {
+  sha256: jest.fn().mockImplementation((address: string) => {
     const uniqueAddressChar = address[2]; // Assuming 0x prefix is present, so actual third character is at index 2
     const hashBase = '012345678987654';
     return Promise.resolve(hashBase + uniqueAddressChar);
@@ -324,10 +357,10 @@ jest.mock('../theme', () => ({
   useAppThemeFromContext: () => ({ ...mockTheme }),
 }));
 
-global.segmentMockClient = null;
+testGlobal.segmentMockClient = null;
 
 const initializeMockClient = () => {
-  global.segmentMockClient = {
+  testGlobal.segmentMockClient = {
     screen: jest.fn(),
     track: jest.fn(),
     identify: jest.fn(),
@@ -337,15 +370,15 @@ const initializeMockClient = () => {
     reset: jest.fn(),
     add: jest.fn(),
   };
-  return global.segmentMockClient;
+  return testGlobal.segmentMockClient;
 };
 
 jest.mock('@segment/analytics-react-native', () => {
   class Plugin {
     type = 'utility';
-    analytics = undefined;
+    analytics: unknown = undefined;
 
-    configure(analytics) {
+    configure(analytics: unknown) {
       this.analytics = analytics;
     }
   }
@@ -370,15 +403,15 @@ jest.mock('@notifee/react-native', () =>
 
 jest.mock('react-native/Libraries/Image/resolveAssetSource', () => ({
   __esModule: true,
-  default: (source) => {
+  default: (source: { uri?: string }) => {
     return { uri: source.uri };
   },
 }));
 
 jest.mock('redux-persist', () => ({
   persistStore: jest.fn(),
-  persistReducer: (_, reducer) => {
-    return reducer || ((state) => state);
+  persistReducer: (_: unknown, reducer?: (state: unknown) => unknown) => {
+    return reducer || ((state: unknown) => state);
   },
   createTransform: jest.fn(),
   createMigrate: jest.fn(),
@@ -391,8 +424,8 @@ jest.mock('../../store/storage-wrapper', () => ({
 
 // eslint-disable-next-line import/no-commonjs
 require('react-native-reanimated').setUpTests();
-global.__reanimatedWorkletInit = jest.fn();
-global.__DEV__ = false;
+testGlobal.__reanimatedWorkletInit = jest.fn();
+testGlobal.__DEV__ = false;
 
 jest.mock('../../core/Engine', () =>
   require('../../core/__mocks__/MockedEngine'),
@@ -405,11 +438,11 @@ jest.mock('react-native-safe-area-context', () => ({
 
 afterEach(() => {
   jest.restoreAllMocks();
-  global.gc && global.gc(true);
+  testGlobal.gc && testGlobal.gc(true);
 });
 
-global.crypto = {
-  getRandomValues: (arr) => {
+testGlobal.crypto = {
+  getRandomValues: <T extends Uint8Array>(arr: T) => {
     const uint8Max = 255;
     for (let i = 0; i < arr.length; i++) {
       arr[i] = Math.floor(Math.random() * (uint8Max + 1));
