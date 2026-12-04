@@ -1,8 +1,39 @@
-import { BrowserActionTypes } from '../../actions/browser';
+/* eslint-disable @typescript-eslint/default-param-last */
+import {
+  BrowserActionTypes,
+  type BrowserAction,
+  type BrowserTabData,
+} from '../../actions/browser';
 import AppConstants from '../../core/AppConstants';
 import { appendURLParams } from '../../util/browser';
 
-const initialState = {
+export interface BrowserTab extends BrowserTabData {
+  id: number;
+  url: string;
+  linkType?: string;
+}
+
+export interface BrowserHistoryItem {
+  url: string;
+  name: string;
+}
+
+export interface BrowserFavicon {
+  origin: string;
+  url: string;
+}
+
+export interface BrowserState {
+  history: BrowserHistoryItem[];
+  whitelist: string[];
+  tabs: BrowserTab[];
+  favicons: BrowserFavicon[];
+  activeTab: number | null;
+  // Keep track of viewed Dapps, which is used for MetaMetricsEvents.DAPP_VIEWED event
+  visitedDappsByHostname: Record<string, boolean>;
+}
+
+const initialState: BrowserState = {
   history: [],
   whitelist: [],
   tabs: [],
@@ -11,7 +42,10 @@ const initialState = {
   // Keep track of viewed Dapps, which is used for MetaMetricsEvents.DAPP_VIEWED event
   visitedDappsByHostname: {},
 };
-const browserReducer = (state = initialState, action) => {
+const browserReducer = (
+  state: BrowserState = initialState,
+  action: BrowserAction,
+): BrowserState => {
   switch (action.type) {
     case BrowserActionTypes.ADD_TO_VIEWED_DAPP: {
       const { hostname } = action;
@@ -45,7 +79,8 @@ const browserReducer = (state = initialState, action) => {
           {
             url: appendURLParams(AppConstants.HOMEPAGE_URL, {
               metricsEnabled: action.metricsEnabled,
-              marketingEnabled: action.marketingEnabled,
+              // TODO(ts-migration): `null` is passed through to appendURLParams as in the JS implementation
+              marketingEnabled: action.marketingEnabled as boolean,
             }).href,
             id: action.id,
           },
@@ -84,7 +119,7 @@ const browserReducer = (state = initialState, action) => {
         ...state,
         tabs: state.tabs.map((tab) => {
           if (tab.id === action.id) {
-            return { ...tab, ...action.data };
+            return { ...tab, ...action.data } as BrowserTab;
           }
           return { ...tab };
         }),

@@ -1,4 +1,4 @@
-import browserReducer from './index';
+import browserReducer, { type BrowserState } from './index';
 import AppConstants from '../../core/AppConstants';
 
 describe('browserReducer STORE_FAVICON_URL', () => {
@@ -9,10 +9,10 @@ describe('browserReducer STORE_FAVICON_URL', () => {
       tabs: [],
       favicons: [],
       activeTab: null,
-    };
+    } as unknown as BrowserState;
 
     const action = {
-      type: 'STORE_FAVICON_URL',
+      type: 'STORE_FAVICON_URL' as const,
       origin: 'testOrigin',
       url: 'testUrl',
     };
@@ -40,10 +40,10 @@ describe('browserReducer STORE_FAVICON_URL', () => {
         url: 'oldUrl',
       }),
       activeTab: null,
-    };
+    } as unknown as BrowserState;
 
     const action = {
-      type: 'STORE_FAVICON_URL',
+      type: 'STORE_FAVICON_URL' as const,
       origin: 'newOrigin',
       url: 'newUrl',
     };
