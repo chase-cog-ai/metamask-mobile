@@ -19,16 +19,25 @@ import {
 import { getDecimalChainId } from '../../util/networks';
 import { RpcEndpointType } from '@metamask/network-controller';
 import { MESSAGE_TYPE } from '../createTracingMiddleware';
+import type {
+  AddEthereumChainParam,
+  EthereumChainMethodParams,
+  SwitchNetworkConfiguration,
+} from './lib/ethereum-chain-utils.types';
 
 const waitForInteraction = async () =>
-  new Promise((resolve) => {
+  new Promise<void>((resolve) => {
     InteractionManager.runAfterInteractions(() => {
       resolve();
     });
   });
 
 // Utility function to find or add an item in an array and return the updated array and index
-const addOrUpdateIndex = (array, value, comparator) => {
+const addOrUpdateIndex = <T>(
+  array: T[],
+  value: T,
+  comparator: (item: T) => boolean,
+) => {
   const index = array.findIndex(comparator);
   if (index === -1) {
     return {
@@ -47,7 +56,7 @@ const addOrUpdateIndex = (array, value, comparator) => {
  * @param params.requestUserApproval - The callback to trigger user approval flow.
  * @param params.analytics - Analytics parameters to be passed when tracking event via `MetaMetrics`.
  * @param params.hooks - Method hooks passed to the method implementation.
- * @returns {Nothing}.
+ * @returns Nothing.
  */
 export const wallet_addEthereumChain = async ({
   req,
@@ -55,7 +64,7 @@ export const wallet_addEthereumChain = async ({
   requestUserApproval,
   analytics,
   hooks,
-}) => {
+}: EthereumChainMethodParams) => {
   const {
     NetworkController,
     MultichainNetworkController,
@@ -65,7 +74,9 @@ export const wallet_addEthereumChain = async ({
   } = Engine.context;
 
   const { origin } = req;
-  const params = validateAddEthereumChainParams(req.params);
+  const params = validateAddEthereumChainParams(
+    req.params as AddEthereumChainParam[],
+  );
 
   const {
     chainId,
@@ -75,17 +86,22 @@ export const wallet_addEthereumChain = async ({
     ticker,
   } = params;
 
-  const switchToNetworkAndMetrics = async (network, isAddNetworkFlow) => {
+  const switchToNetworkAndMetrics = async (
+    network: SwitchNetworkConfiguration,
+    isAddNetworkFlow: boolean,
+  ) => {
     const { networkClientId } =
       network.rpcEndpoints[network.defaultRpcEndpointIndex];
 
-    const existingNetwork = hooks.getNetworkConfigurationByChainId(chainId);
+    // TODO(ts-migration): always provided via addEthereumChainHandler.hookNames
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+    const existingNetwork = hooks.getNetworkConfigurationByChainId!(chainId);
     const rpcIndex = existingNetwork?.rpcEndpoints.findIndex(({ url }) =>
       equal(url, firstValidRPCUrl),
     );
 
     const blockExplorerIndex = firstValidBlockExplorerUrl
-      ? existingNetwork?.blockExplorerUrls.findIndex((url) =>
+      ? existingNetwork?.blockExplorerUrls.findIndex((url: string) =>
           equal(url, firstValidBlockExplorerUrl),
         )
       : undefined;
@@ -136,7 +152,12 @@ export const wallet_addEthereumChain = async ({
     existingNetworkConfiguration &&
     existingNetworkConfigurationHasRpcEndpoint
   ) {
-    const rpcResult = addOrUpdateIndex(
+    const rpcResult = addOrUpdateIndex<{
+      url: string;
+      type: RpcEndpointType;
+      name?: string;
+      networkClientId?: string;
+    }>(
       existingNetworkConfiguration.rpcEndpoints,
       {
         url: firstValidRPCUrl,
@@ -160,7 +181,11 @@ export const wallet_addEthereumChain = async ({
   }
 
   await validateRpcEndpoint(firstValidRPCUrl, chainId);
-  const requestData = {
+  const requestData: Record<string, unknown> & {
+    rpcUrl: string;
+    chainName: string;
+    ticker: string;
+  } = {
     chainId,
     blockExplorerUrl: firstValidBlockExplorerUrl,
     chainName,
@@ -216,11 +241,16 @@ export const wallet_addEthereumChain = async ({
     throw providerErrors.userRejectedRequest();
   }
 
-  let newNetworkConfiguration;
+  let newNetworkConfiguration: SwitchNetworkConfiguration;
   if (existingNetworkConfiguration) {
     const currentChainId = selectEvmChainId(store.getState());
 
-    const rpcResult = addOrUpdateIndex(
+    const rpcResult = addOrUpdateIndex<{
+      url: string;
+      type: RpcEndpointType;
+      name?: string;
+      networkClientId?: string;
+    }>(
       existingNetworkConfiguration.rpcEndpoints,
       {
         url: firstValidRPCUrl,
@@ -232,7 +262,8 @@ export const wallet_addEthereumChain = async ({
 
     const blockExplorerResult = addOrUpdateIndex(
       existingNetworkConfiguration.blockExplorerUrls,
-      firstValidBlockExplorerUrl,
+      // TODO(ts-migration): may be null/undefined when no explorer URL was provided; kept unchanged from the JS implementation
+      firstValidBlockExplorerUrl as string,
       (url) => url === firstValidBlockExplorerUrl,
     );
 
@@ -246,7 +277,10 @@ export const wallet_addEthereumChain = async ({
 
     newNetworkConfiguration = await NetworkController.updateNetwork(
       chainId,
-      updatedNetworkConfiguration,
+      // TODO(ts-migration): new RPC endpoints carry no networkClientId yet; NetworkController assigns one
+      updatedNetworkConfiguration as Parameters<
+        typeof NetworkController.updateNetwork
+      >[1],
       currentChainId === chainId
         ? {
             replacementSelectedRpcEndpointIndex:
@@ -257,7 +291,7 @@ export const wallet_addEthereumChain = async ({
   } else {
     newNetworkConfiguration = NetworkController.addNetwork({
       chainId,
-      blockExplorerUrls: [firstValidBlockExplorerUrl],
+      blockExplorerUrls: [firstValidBlockExplorerUrl as string],
       defaultRpcEndpointIndex: 0,
       defaultBlockExplorerUrlIndex: 0,
       name: chainName,

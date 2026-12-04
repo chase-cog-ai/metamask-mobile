@@ -32,6 +32,7 @@ describe('setupBridge', () => {
   });
 
   it('should returns existing backgroundBridge if it already exists', () => {
+    // @ts-expect-error - constructor options are irrelevant when the bridge already exists
     const existingBridge = new BackgroundBridge();
     connection.backgroundBridge = existingBridge;
 

@@ -17,4 +17,4 @@ export default {
     : isAndroid
     ? NativeModules.PreventScreenshot.allow
     : () => true,
-};
+} satisfies { forbid: () => unknown; allow: () => unknown };

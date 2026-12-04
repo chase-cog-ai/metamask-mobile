@@ -6,7 +6,7 @@ const hub = new EventEmitter();
 
 class DrawerStatusTracker {
   open = false;
-  setStatus(status) {
+  setStatus(status: string) {
     if (status === 'open') {
       this.open = true;
     } else {
@@ -17,16 +17,19 @@ class DrawerStatusTracker {
   }
 }
 
-let instance = null;
+let instance: DrawerStatusTracker | null = null;
 
 const SharedDrawerStatusTracker = {
   init: () => {
     instance = new DrawerStatusTracker();
   },
-  setStatus: (status) => {
-    instance.setStatus(status);
+  setStatus: (status: string) => {
+    // TODO(ts-migration): init() must be called first; non-null assertion kept from the JS behavior
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+    instance!.setStatus(status);
   },
-  getStatus: () => (instance.open ? 'open' : 'closed'),
+  // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+  getStatus: () => (instance!.open ? 'open' : 'closed'),
   hub,
 };
 

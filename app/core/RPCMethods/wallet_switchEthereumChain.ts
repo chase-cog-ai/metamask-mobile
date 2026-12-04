@@ -8,6 +8,8 @@ import {
   switchToNetwork,
 } from './lib/ethereum-chain-utils';
 import { MESSAGE_TYPE } from '../createTracingMiddleware';
+import type { Hex } from '@metamask/utils';
+import type { EthereumChainMethodParams } from './lib/ethereum-chain-utils.types';
 
 /**
  * Switch chain implementation to be used in JsonRpcEngine middleware.
@@ -17,7 +19,7 @@ import { MESSAGE_TYPE } from '../createTracingMiddleware';
  * @param params.requestUserApproval - The callback to trigger user approval flow.
  * @param params.analytics - Analytics parameters to be passed when tracking event via `MetaMetrics`.
  * @param params.hooks - Method hooks passed to the method implementation.
- * @returns {void}.
+ * @returns void.
  */
 export const wallet_switchEthereumChain = async ({
   req,
@@ -25,14 +27,15 @@ export const wallet_switchEthereumChain = async ({
   requestUserApproval,
   analytics,
   hooks,
-}) => {
+}: EthereumChainMethodParams) => {
   const {
     CurrencyRateController,
     NetworkController,
     MultichainNetworkController,
     SelectedNetworkController,
   } = Engine.context;
-  const params = req.params?.[0];
+  // TODO(ts-migration): params are validated at runtime below
+  const params = (req.params as { chainId?: unknown }[] | undefined)?.[0];
   const { origin } = req;
   if (!params || typeof params !== 'object') {
     throw rpcErrors.invalidParams({
@@ -42,7 +45,7 @@ export const wallet_switchEthereumChain = async ({
     });
   }
   const { chainId } = params;
-  const allowedKeys = {
+  const allowedKeys: Record<string, boolean> = {
     chainId: true,
   };
 
@@ -72,14 +75,18 @@ export const wallet_switchEthereumChain = async ({
       return;
     }
 
-    const currentChainIdForOrigin = hooks.getCurrentChainIdForDomain(origin);
+    // TODO(ts-migration): both hooks are always provided via switchEthereumChainHandler.hookNames
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+    const currentChainIdForOrigin = hooks.getCurrentChainIdForDomain!(origin);
 
-    const fromNetworkConfiguration = hooks.getNetworkConfigurationByChainId(
-      currentChainIdForOrigin,
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+    const fromNetworkConfiguration = hooks.getNetworkConfigurationByChainId!(
+      currentChainIdForOrigin as Hex,
     );
 
     const toNetworkConfiguration =
-      hooks.getNetworkConfigurationByChainId(chainId);
+      // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+      hooks.getNetworkConfigurationByChainId!(chainId as Hex);
 
     await switchToNetwork({
       network: existingNetwork,

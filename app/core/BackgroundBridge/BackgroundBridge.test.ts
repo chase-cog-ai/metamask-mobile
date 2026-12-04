@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unused-expressions -- kept unchanged from the JS implementation */
 import getDefaultBridgeParams from '../SDKConnect/AndroidSDK/getDefaultBridgeParams';
 import BackgroundBridge from './BackgroundBridge';
 import Engine from '../Engine';
@@ -54,14 +55,16 @@ jest.mock('@metamask/eth-json-rpc-filters/subscriptionManager', () => () => ({
   },
 }));
 
-function setupBackgroundBridge(url) {
+type MockedEngineContext = Record<string, Record<string, jest.Mock>>;
+
+function setupBackgroundBridge(url: string) {
   // Arrange
   const {
     AccountsController,
     PermissionController,
     SelectedNetworkController,
     NetworkController,
-  } = Engine.context;
+  } = Engine.context as unknown as MockedEngineContext;
 
   AccountsController.getSelectedAccount.mockReturnValue({
     address: '0x0',
@@ -110,14 +113,16 @@ function setupBackgroundBridge(url) {
 describe('BackgroundBridge', () => {
   beforeEach(() => jest.clearAllMocks());
   describe('constructor', () => {
-    const { KeyringController, PermissionController } = Engine.context;
+    const { KeyringController, PermissionController } =
+      Engine.context as unknown as MockedEngineContext;
 
     it('creates Eip1193MethodMiddleware with expected hooks', async () => {
       const url = 'https:www.mock.io';
       const origin = new URL(url).hostname;
       const bridge = setupBackgroundBridge(url);
-      const eip1193MethodMiddlewareHooks =
-        createEip1193MethodMiddleware.mock.calls[0][0];
+      const eip1193MethodMiddlewareHooks = (
+        createEip1193MethodMiddleware as jest.Mock
+      ).mock.calls[0][0];
 
       // Assert getAccounts
       eip1193MethodMiddlewareHooks.getAccounts();
@@ -183,8 +188,9 @@ describe('BackgroundBridge', () => {
     it('creates EthAccountsMethodMiddleware with expected hooks', async () => {
       const url = 'https:www.mock.io';
       const bridge = setupBackgroundBridge(url);
-      const ethAccountsMethodMiddlewareHooks =
-        createEthAccountsMethodMiddleware.mock.calls[0][0];
+      const ethAccountsMethodMiddlewareHooks = (
+        createEthAccountsMethodMiddleware as jest.Mock
+      ).mock.calls[0][0];
 
       // Assert getAccounts
       ethAccountsMethodMiddlewareHooks.getAccounts();
