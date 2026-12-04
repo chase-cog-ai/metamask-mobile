@@ -9,13 +9,15 @@ import reducer, {
   swapsTokensObjectSelector,
   selectSwapsChainFeatureFlags,
 } from './index';
+import type { FeatureFlags } from '@metamask/swaps-controller/dist/types';
+import type { RootState } from '..';
 import { NetworkClientType } from '@metamask/network-controller';
 // eslint-disable-next-line import/no-namespace
 import * as tokensControllerSelectors from '../../selectors/tokensController';
 
 jest.mock('../../selectors/tokensController');
 
-const emptyAction = { type: null };
+const emptyAction = { type: null } as unknown as Parameters<typeof reducer>[1];
 
 const DEFAULT_FEATURE_FLAGS = {
   ethereum: {
@@ -72,7 +74,7 @@ describe('swaps reducer', () => {
       const liveState = reducer(initalState, {
         type: SWAPS_SET_LIVENESS,
         payload: {
-          featureFlags: DEFAULT_FEATURE_FLAGS,
+          featureFlags: DEFAULT_FEATURE_FLAGS as unknown as FeatureFlags,
           chainId: '0x1',
         },
       });
@@ -104,7 +106,7 @@ describe('swaps reducer', () => {
       const liveState = reducer(initalState, {
         type: SWAPS_SET_LIVENESS,
         payload: {
-          featureFlags,
+          featureFlags: featureFlags as unknown as FeatureFlags,
           chainId: '0x1',
         },
       });
@@ -136,7 +138,7 @@ describe('swaps reducer', () => {
       const liveState = reducer(initalState, {
         type: SWAPS_SET_LIVENESS,
         payload: {
-          featureFlags,
+          featureFlags: featureFlags as unknown as FeatureFlags,
           chainId: '0x1',
         },
       });
@@ -168,7 +170,7 @@ describe('swaps reducer', () => {
       const liveState = reducer(initalState, {
         type: SWAPS_SET_LIVENESS,
         payload: {
-          featureFlags,
+          featureFlags: featureFlags as unknown as FeatureFlags,
           chainId: '0x1',
         },
       });
@@ -238,7 +240,9 @@ describe('swaps reducer', () => {
         },
       };
 
-      const enabled = swapsSmartTxFlagEnabled(rootState);
+      const enabled = swapsSmartTxFlagEnabled(
+        rootState as unknown as RootState,
+      );
       expect(enabled).toEqual(true);
     });
 
@@ -293,7 +297,9 @@ describe('swaps reducer', () => {
         },
       };
 
-      const enabled = swapsSmartTxFlagEnabled(rootState);
+      const enabled = swapsSmartTxFlagEnabled(
+        rootState as unknown as RootState,
+      );
       expect(enabled).toEqual(false);
     });
 
@@ -322,7 +328,9 @@ describe('swaps reducer', () => {
         swaps: initialState,
       };
 
-      const enabled = swapsSmartTxFlagEnabled(rootState);
+      const enabled = swapsSmartTxFlagEnabled(
+        rootState as unknown as RootState,
+      );
       expect(enabled).toEqual(false);
     });
   });
@@ -354,8 +362,11 @@ describe('swaps reducer', () => {
       swaps: {
         featureFlags: globalFeatureFlags,
         ...Object.entries(chainFeatureFlags).reduce(
-          (acc, [chainId, flags]) => ({ ...acc, [chainId]: { featureFlags: flags } }),
-          {}
+          (acc, [chainId, flags]) => ({
+            ...acc,
+            [chainId]: { featureFlags: flags },
+          }),
+          {},
         ),
       },
     });
@@ -368,7 +379,7 @@ describe('swaps reducer', () => {
           globalSetting: true,
         },
       };
-      
+
       const chainFlags = {
         '0x1': {
           fallbackToV1: false,
@@ -378,13 +389,15 @@ describe('swaps reducer', () => {
           },
         },
       };
-      
+
       const rootState = createTestState({
         globalFeatureFlags: globalFlags,
         chainFeatureFlags: chainFlags,
       });
-      
-      const result = selectSwapsChainFeatureFlags(rootState);
+
+      const result = selectSwapsChainFeatureFlags(
+        rootState as unknown as RootState,
+      );
       expect(result).toEqual({
         fallbackToV1: false,
         mobileActive: true,
@@ -417,7 +430,10 @@ describe('swaps reducer', () => {
         },
       });
 
-      const chainFlags = selectSwapsChainFeatureFlags(rootState, '0x5');
+      const chainFlags = selectSwapsChainFeatureFlags(
+        rootState as unknown as RootState,
+        '0x5',
+      );
       expect(chainFlags).toEqual({
         goerliFlag: true,
         smartTransactions: {
@@ -435,11 +451,13 @@ describe('swaps reducer', () => {
           },
         },
         chainFeatureFlags: {
-          '0x1': {},  // Empty feature flags
+          '0x1': {}, // Empty feature flags
         },
       });
 
-      const chainFlags = selectSwapsChainFeatureFlags(rootState);
+      const chainFlags = selectSwapsChainFeatureFlags(
+        rootState as unknown as RootState,
+      );
       expect(chainFlags).toEqual({
         smartTransactions: {
           globalSetting: true,
@@ -449,7 +467,7 @@ describe('swaps reducer', () => {
 
     it('should throw when no chain entry exists', () => {
       const rootState = createTestState({
-        selectedChainId: '0x89',  // Chain ID not in swaps state
+        selectedChainId: '0x89', // Chain ID not in swaps state
         globalFeatureFlags: {
           smartTransactions: {
             globalSetting: true,
@@ -458,7 +476,9 @@ describe('swaps reducer', () => {
         // No chain feature flags for 0x89
       });
 
-      expect(() => selectSwapsChainFeatureFlags(rootState)).toThrow();
+      expect(() =>
+        selectSwapsChainFeatureFlags(rootState as unknown as RootState),
+      ).toThrow();
     });
   });
 
@@ -502,7 +522,9 @@ describe('swaps reducer', () => {
           },
         },
       };
-      expect(swapsTokensObjectSelector(state)).toStrictEqual({
+      expect(
+        swapsTokensObjectSelector(state as unknown as RootState),
+      ).toStrictEqual({
         '0x0000000000000000000000000000000000000000': undefined,
         '0x0000000000000000000000000000000000000001': undefined,
         '0x0000000000000000000000000000000000000010': undefined,
@@ -521,7 +543,9 @@ describe('swaps reducer', () => {
           },
         },
       };
-      expect(swapsTokensObjectSelector(state)).toStrictEqual({});
+      expect(
+        swapsTokensObjectSelector(state as unknown as RootState),
+      ).toStrictEqual({});
     });
   });
 
@@ -541,4 +565,3 @@ describe('swaps reducer', () => {
     expect(liveState.hasOnboarded).toBe(true);
   });
 });
-

@@ -1,7 +1,58 @@
+/* eslint-disable @typescript-eslint/default-param-last */
 import { REHYDRATE } from 'redux-persist';
+import type { SecurityAlertResponse as TransactionControllerSecurityAlertResponse } from '@metamask/transaction-controller';
+import type { SecurityAlertResponse } from '../../components/Views/confirmations/legacy/components/BlockaidBanner/BlockaidBanner.types';
+import type BN from 'bnjs4';
 import { getTxData, getTxMeta } from '../../util/transaction-reducer-helpers';
+import type { TransactionAction } from '../../actions/transaction';
 
-const initialState = {
+export type TransactionAssetType = string;
+
+export interface TransactionSelectedAsset {
+  isETH?: boolean;
+  tokenId?: string;
+  // TODO(ts-migration): selected assets come from several untyped sources (tokens, NFTs, native)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  [key: string]: any;
+}
+
+export interface TransactionStateTransaction {
+  data?: string;
+  from?: string;
+  gas?: BN | string;
+  gasPrice?: BN | string;
+  to?: string;
+  value?: BN | string;
+  maxFeePerGas?: BN | string;
+  maxPriorityFeePerGas?: BN | string;
+  securityAlertResponse?: TransactionControllerSecurityAlertResponse;
+}
+
+export interface TransactionState {
+  ensRecipient?: string;
+  assetType?: TransactionAssetType;
+  selectedAsset: TransactionSelectedAsset;
+  transaction: TransactionStateTransaction;
+  warningGasPriceHigh?: string;
+  transactionTo?: string;
+  transactionToName?: string;
+  transactionFromName?: string;
+  transactionValue?: string;
+  symbol?: string;
+  paymentRequest?: boolean;
+  readableValue?: string;
+  id?: string;
+  type?: string;
+  proposedNonce?: number;
+  nonce?: number;
+  securityAlertResponses: Record<string, SecurityAlertResponse>;
+  useMax: boolean;
+  maxValueMode?: boolean;
+  origin?: string;
+  chainId?: string;
+}
+
+const initialState: TransactionState = {
   ensRecipient: undefined,
   assetType: undefined,
   selectedAsset: {},
@@ -32,7 +83,9 @@ const initialState = {
   useMax: false,
 };
 
-const getAssetType = (selectedAsset) => {
+const getAssetType = (
+  selectedAsset?: TransactionSelectedAsset,
+): TransactionAssetType | undefined => {
   let assetType;
   if (selectedAsset) {
     if (selectedAsset.tokenId) {
@@ -46,7 +99,10 @@ const getAssetType = (selectedAsset) => {
   return assetType;
 };
 
-const transactionReducer = (state = initialState, action) => {
+const transactionReducer = (
+  state: TransactionState = initialState,
+  action: TransactionAction | { type: typeof REHYDRATE },
+): TransactionState => {
   switch (action.type) {
     case REHYDRATE:
       return {
@@ -138,7 +194,8 @@ const transactionReducer = (state = initialState, action) => {
         ...state,
         securityAlertResponses: {
           ...state.securityAlertResponses,
-          [transactionId]: securityAlertResponse,
+          // TODO(ts-migration): `transactionId` may be undefined, kept as in the JS implementation
+          [transactionId as string]: securityAlertResponse,
         },
       };
     }
