@@ -8,6 +8,10 @@ jest.mock('@sentry/react-native', () => ({
 }));
 const mockedCaptureException = jest.mocked(captureException);
 
+interface MigratedState {
+  engine: { backgroundState: { NetworkController: unknown } };
+}
+
 describe('Migration #24', () => {
   beforeEach(() => {
     jest.restoreAllMocks();
@@ -61,7 +65,7 @@ describe('Migration #24', () => {
       },
     };
 
-    const newState = migrate(state);
+    const newState = migrate(state) as MigratedState;
 
     expect(newState.engine.backgroundState.NetworkController).toStrictEqual({
       networkId: null,
@@ -80,7 +84,7 @@ describe('Migration #24', () => {
       },
     };
 
-    const newState = migrate(state);
+    const newState = migrate(state) as MigratedState;
 
     expect(newState.engine.backgroundState.NetworkController).toStrictEqual({
       networkId: '1',
