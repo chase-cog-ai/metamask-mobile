@@ -920,7 +920,8 @@ export const getRpcMethodMiddleware = ({
                     const { bookmarks: updatedBookmarks } = store.getState();
 
                     if (isHomepage()) {
-                      injectHomePageScripts(updatedBookmarks);
+                      // TODO(ts-migration): `injectHomePageScripts` is typed as accepting `[]`
+                      injectHomePageScripts(updatedBookmarks as unknown as []);
                     }
 
                     res.result = {
