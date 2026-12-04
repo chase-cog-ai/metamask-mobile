@@ -59,6 +59,7 @@ import EthQuery from '@metamask/eth-query';
 import type { InternalAccount } from '@metamask/keyring-internal-api';
 import type { Hex } from '@metamask/utils';
 import type { RootState } from '../../reducers';
+import type { TransactionState } from '../../reducers/transaction';
 
 interface TransferDataOptions {
   toAddress?: string;
@@ -768,6 +769,10 @@ export function addAccountTimeFlagFilter(
 }
 
 //Leaving here a comment to re-visit this function since it's probably be possible to deprecate
+// `state.transaction` is always initialised by the transaction reducer.
+export function getNormalizedTxState(
+  state: RootState,
+): TransactionState & TransactionState['transaction'];
 export function getNormalizedTxState(state: RootState) {
   return state.transaction
     ? { ...state.transaction, ...state.transaction.transaction }
