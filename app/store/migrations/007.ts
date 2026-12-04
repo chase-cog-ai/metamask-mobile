@@ -1,6 +1,24 @@
-export default function migrate(state) {
+/** Keyed by account address, then by chain ID. */
+type LegacyTokensByAccount = Record<string, Record<string, unknown>>;
+/** Keyed by chain ID, then by account address. */
+type TokensByChain = Record<string, Record<string, unknown>>;
+
+interface MigrationState {
+  engine: {
+    backgroundState: {
+      TokensController: {
+        allTokens: LegacyTokensByAccount | TokensByChain;
+        ignoredTokens?: unknown;
+        allIgnoredTokens?: TokensByChain;
+      };
+    };
+  };
+}
+
+export default function migrate(persistedState: unknown) {
+  const state = persistedState as MigrationState;
   const allTokens = state.engine.backgroundState.TokensController.allTokens;
-  const newAllTokens = {};
+  const newAllTokens: TokensByChain = {};
   if (allTokens) {
     Object.keys(allTokens).forEach((accountAddress) => {
       Object.keys(allTokens[accountAddress]).forEach((chainId) => {
@@ -19,7 +37,7 @@ export default function migrate(state) {
 
   const ignoredTokens =
     state.engine.backgroundState.TokensController.ignoredTokens;
-  const newAllIgnoredTokens = {};
+  const newAllIgnoredTokens: TokensByChain = {};
   Object.keys(allTokens).forEach((accountAddress) => {
     Object.keys(allTokens[accountAddress]).forEach((chainId) => {
       if (newAllIgnoredTokens[chainId] === undefined) {
