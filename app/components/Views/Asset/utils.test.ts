@@ -1,6 +1,7 @@
 import { deepClone } from '@metamask/snaps-utils';
 import { getSwapsIsLive, getIsSwapsAssetAllowed } from './utils';
 import { RootState } from '../../../reducers';
+import type { SwapsChainState } from '../../../reducers/swaps';
 import { SolScope } from '@metamask/keyring-api';
 import { isPortfolioViewEnabled } from '../../../util/networks';
 
@@ -73,7 +74,10 @@ describe('getSwapsIsLive', () => {
       const result = getSwapsIsLive(
         {
           ...mockState,
-          swaps: { ...mockState.swaps, '0x1': null },
+          swaps: {
+            ...mockState.swaps,
+            '0x1': null as unknown as SwapsChainState,
+          },
         },
         mockChainId,
       );
@@ -95,15 +99,16 @@ describe('getSwapsIsLive', () => {
 
     it('should return false for Solana chain when bridge is not enabled', () => {
       const newState = deepClone(mockState);
-      const remoteFeatureFlags = newState.engine.backgroundState.RemoteFeatureFlagController.remoteFeatureFlags;
+      const remoteFeatureFlags =
+        newState.engine.backgroundState.RemoteFeatureFlagController
+          .remoteFeatureFlags;
       // @ts-expect-error - It's defined in the mock
-      remoteFeatureFlags.bridgeConfig.chains[1151111081099710] =
-        {
-          isActiveDest: false,
-          isActiveSrc: false,
-          refreshRate: 10000,
-          topAssets: [],
-        };
+      remoteFeatureFlags.bridgeConfig.chains[1151111081099710] = {
+        isActiveDest: false,
+        isActiveSrc: false,
+        refreshRate: 10000,
+        topAssets: [],
+      };
       const result = getSwapsIsLive(newState, SolScope.Mainnet);
       expect(result).toBe(false);
     });
@@ -126,10 +131,7 @@ describe('getIsSwapsAssetAllowed', () => {
     '0xtoken2': { symbol: 'TOKEN2' },
   };
 
-  const mockSearchDiscoverySwapsTokens = [
-    '0xtoken3',
-    '0xtoken4',
-  ];
+  const mockSearchDiscoverySwapsTokens = ['0xtoken3', '0xtoken4'];
 
   describe('EVM assets', () => {
     it('should return true for ETH assets', () => {
