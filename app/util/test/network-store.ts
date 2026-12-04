@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios, { type AxiosResponse } from 'axios';
 import { getFixturesServerPortInApp } from './utils';
 
 const FETCH_TIMEOUT = 40000; // Timeout in milliseconds
@@ -10,10 +10,15 @@ axios.defaults.headers.common['Access-Control-Allow-Methods'] =
 axios.defaults.headers.common['Access-Control-Allow-Headers'] =
   'Origin, X-Requested-With, Content-Type, Accept';
 
-const fetchWithTimeout = (url) =>
-  new Promise((resolve, reject) => {
+interface FixtureStateResponse {
+  state?: Record<string, unknown>;
+  asyncState?: Record<string, string>;
+}
+
+const fetchWithTimeout = (url: string) =>
+  new Promise<AxiosResponse<FixtureStateResponse>>((resolve, reject) => {
     axios
-      .get(url)
+      .get<FixtureStateResponse>(url)
       .then((response) => resolve(response))
       .catch((error) => reject(error));
     setTimeout(() => {
@@ -26,6 +31,10 @@ const BROWSERSTACK_LOCALHOST = 'bs-local.com';
 const FIXTURE_SERVER_URL = `http://${FIXTURE_SERVER_HOST}:${getFixturesServerPortInApp()}/state.json`;
 
 class ReadOnlyNetworkStore {
+  _initialized: boolean;
+  _state: Record<string, unknown> | undefined;
+  _asyncState: Record<string, string> | undefined;
+
   constructor() {
     this._initialized = false;
     this._state = undefined;
@@ -38,7 +47,7 @@ class ReadOnlyNetworkStore {
     return this._state;
   }
 
-  async setState(state) {
+  async setState(state: Record<string, unknown>) {
     if (!state) {
       throw new Error('MetaMask - updated state is missing');
     }
@@ -47,20 +56,28 @@ class ReadOnlyNetworkStore {
   }
 
   // Async Storage
-  async getString(key) {
+  // TODO(ts-migration): already-TS StorageWrapper.getItem callers (MetaMetrics, OnboardingCarousel, App.test) rely on the untyped JS return; should be Promise<string | null>
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  async getString(key: string): Promise<any> {
     await this._initIfRequired();
-    const value = this._asyncState[key];
+    // TODO(ts-migration): _asyncState is undefined when the fixture server is unreachable; kept non-null as in the JS implementation
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+    const value = this._asyncState![key];
     return value !== undefined ? value : null;
   }
 
-  async set(key, value) {
+  async set(key: string, value: string) {
     await this._initIfRequired();
-    this._asyncState[key] = value;
+    // TODO(ts-migration): _asyncState is undefined when the fixture server is unreachable; kept non-null as in the JS implementation
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+    this._asyncState![key] = value;
   }
 
-  async delete(key) {
+  async delete(key: string) {
     await this._initIfRequired();
-    delete this._asyncState[key];
+    // TODO(ts-migration): _asyncState is undefined when the fixture server is unreachable; kept non-null as in the JS implementation
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+    delete this._asyncState![key];
   }
 
   async clearAll() {
@@ -79,7 +96,7 @@ class ReadOnlyNetworkStore {
     // Browserstack requires that the HOST is bs-local.com instead of localhost.
     const urls = [
       FIXTURE_SERVER_URL,
-      FIXTURE_SERVER_URL.replace(FIXTURE_SERVER_HOST, BROWSERSTACK_LOCALHOST)
+      FIXTURE_SERVER_URL.replace(FIXTURE_SERVER_HOST, BROWSERSTACK_LOCALHOST),
     ];
 
     try {
