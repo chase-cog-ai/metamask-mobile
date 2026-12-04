@@ -5,10 +5,11 @@ import {
   Caip25CaveatType,
   Caip25EndowmentPermissionName,
 } from '@metamask/chain-agnostic-permission';
+import type { EthereumChainRequest } from './lib/ethereum-chain-utils.types';
 
 const existingNetworkConfiguration = {
   id: 'test-network-configuration-id',
-  chainId: '0x64',
+  chainId: '0x64' as const,
   rpcUrl: 'https://rpc.test-chain.com',
   ticker: 'ETH',
   nickname: 'Gnosis Chain',
@@ -95,11 +96,13 @@ describe('RPC Method - wallet_switchEthereumChain', () => {
       await wallet_switchEthereumChain({
         req: {
           params: null,
-        },
+        } as EthereumChainRequest,
         ...otherOptions,
       });
     } catch (error) {
-      expect(error.message).toContain('Expected single, object parameter.');
+      expect((error as Error).message).toContain(
+        'Expected single, object parameter.',
+      );
     }
   });
 
@@ -108,11 +111,11 @@ describe('RPC Method - wallet_switchEthereumChain', () => {
       await wallet_switchEthereumChain({
         req: {
           params: [{ ...correctParams, extraKey: 10 }],
-        },
+        } as EthereumChainRequest,
         ...otherOptions,
       });
     } catch (error) {
-      expect(error.message).toContain(
+      expect((error as Error).message).toContain(
         'Received unexpected keys on object parameter. Unsupported keys',
       );
     }
@@ -123,11 +126,11 @@ describe('RPC Method - wallet_switchEthereumChain', () => {
       await wallet_switchEthereumChain({
         req: {
           params: [{ ...correctParams, chainId: '10' }],
-        },
+        } as EthereumChainRequest,
         ...otherOptions,
       });
     } catch (error) {
-      expect(error.message).toContain(
+      expect((error as Error).message).toContain(
         `Expected 0x-prefixed, unpadded, non-zero hexadecimal string 'chainId'.`,
       );
     }
@@ -138,11 +141,11 @@ describe('RPC Method - wallet_switchEthereumChain', () => {
       await wallet_switchEthereumChain({
         req: {
           params: [{ ...correctParams, chainId: '0xFFFFFFFFFFFED' }],
-        },
+        } as EthereumChainRequest,
         ...otherOptions,
       });
     } catch (error) {
-      expect(error.message).toContain(
+      expect((error as Error).message).toContain(
         'numerical value greater than max safe value.',
       );
     }
@@ -162,7 +165,7 @@ describe('RPC Method - wallet_switchEthereumChain', () => {
       .mockReturnValue('mainnet');
     jest
       .spyOn(Engine.context.NetworkController, 'getNetworkClientById')
-      .mockReturnValue({ configuration: { chainId: '0x1' } });
+      .mockReturnValue({ configuration: { chainId: '0x1' } } as never);
     const spyOnSetActiveNetwork = jest.spyOn(
       Engine.context.MultichainNetworkController,
       'setActiveNetwork',
@@ -170,7 +173,7 @@ describe('RPC Method - wallet_switchEthereumChain', () => {
     await wallet_switchEthereumChain({
       req: {
         params: [{ chainId: '0x64' }],
-      },
+      } as EthereumChainRequest,
       ...otherOptions,
     });
     expect(otherOptions.requestUserApproval).toHaveBeenCalled();
@@ -200,7 +203,7 @@ describe('RPC Method - wallet_switchEthereumChain', () => {
         .mockReturnValue('mainnet');
       jest
         .spyOn(Engine.context.NetworkController, 'getNetworkClientById')
-        .mockReturnValue({ configuration: { chainId: '0x1' } });
+        .mockReturnValue({ configuration: { chainId: '0x1' } } as never);
       otherOptions.hooks.getCaveat.mockReturnValue({
         type: Caip25CaveatType,
         value: {
@@ -222,7 +225,7 @@ describe('RPC Method - wallet_switchEthereumChain', () => {
       await wallet_switchEthereumChain({
         req: {
           params: [{ chainId: '0x64' }],
-        },
+        } as EthereumChainRequest,
         ...otherOptions,
       });
 
@@ -247,7 +250,7 @@ describe('RPC Method - wallet_switchEthereumChain', () => {
         .mockReturnValue('mainnet');
       jest
         .spyOn(Engine.context.NetworkController, 'getNetworkClientById')
-        .mockReturnValue({ configuration: { chainId: '0x1' } });
+        .mockReturnValue({ configuration: { chainId: '0x1' } } as never);
       const spyOnSetActiveNetwork = jest.spyOn(
         Engine.context.MultichainNetworkController,
         'setActiveNetwork',
@@ -266,7 +269,7 @@ describe('RPC Method - wallet_switchEthereumChain', () => {
         req: {
           params: [{ chainId: '0x64' }],
           origin,
-        },
+        } as EthereumChainRequest,
         ...otherOptions,
       });
       expect(otherOptions.requestUserApproval).toHaveBeenCalled();

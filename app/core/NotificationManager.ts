@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-shadow, @typescript-eslint/prefer-optional-chain -- kept unchanged from the JS implementation */
 'use strict';
 
 import Engine from './Engine';
@@ -12,13 +13,66 @@ import ReviewManager from './ReviewManager';
 import { selectEvmTicker } from '../selectors/networkController';
 import { store } from '../store';
 import { getTicker } from '../../app/util/transactions';
-import { updateTransaction } from '../../app/util/transaction-controller';
-import { SmartTransactionStatuses } from '@metamask/smart-transactions-controller/dist/types';
+// Kept as a side-effect import: the JS version imported (unused) `updateTransaction`, so the module load is preserved
+import '../../app/util/transaction-controller';
+import {
+  SmartTransactionStatuses,
+  type SmartTransaction,
+} from '@metamask/smart-transactions-controller/dist/types';
 
 import Logger from '../util/Logger';
-import { TransactionStatus } from '@metamask/transaction-controller';
-export const constructTitleAndMessage = (notification) => {
-  let title, message;
+import {
+  TransactionStatus,
+  type TransactionMeta,
+} from '@metamask/transaction-controller';
+
+export interface NotificationTransaction {
+  id?: string;
+  nonce?: string;
+  amount?: string;
+  assetType?: string;
+}
+
+export interface NotificationData {
+  type?: string;
+  autoHide?: boolean;
+  duration?: number;
+  transaction?: NotificationTransaction;
+  data?: { title?: string; shortDescription?: string };
+}
+
+export interface SimpleNotificationData {
+  duration?: number;
+  title: string;
+  description?: string;
+  status?: string;
+  [key: string]: unknown;
+}
+
+interface WatchedTransaction {
+  id: string;
+  silent?: boolean;
+  assetType?: string;
+}
+
+interface NotificationNavigation {
+  navigate: (view: string) => void;
+}
+
+// TODO(ts-migration): notification callbacks come from the untyped notification reducer actions
+type NotificationCallback = (data: Record<string, unknown>) => unknown;
+
+interface PushNotificationData {
+  channelId: ChannelId;
+  title: string;
+  body: string;
+  data: Record<string, unknown>;
+  tag?: string;
+  userInfo?: Record<string, unknown>;
+}
+
+export const constructTitleAndMessage = (notification: NotificationData) => {
+  let title: string, message: string;
   switch (notification.type) {
     case NotificationTransactionTypes.pending:
       title = strings('notifications.pending_title');
@@ -62,15 +116,18 @@ export const constructTitleAndMessage = (notification) => {
       break;
     case NotificationTransactionTypes.received:
       title = strings('notifications.received_title', {
-        amount: notification.transaction.amount,
-        assetType: notification.transaction.assetType,
+        // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+        amount: notification.transaction!.amount,
+        // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+        assetType: notification.transaction!.assetType,
       });
       message = strings('notifications.received_message');
       break;
     case NotificationTransactionTypes.received_payment:
       title = strings('notifications.received_payment_title');
       message = strings('notifications.received_payment_message', {
-        amount: notification.transaction.amount,
+        // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+        amount: notification.transaction!.amount,
       });
       break;
     default:
@@ -91,58 +148,66 @@ export const constructTitleAndMessage = (notification) => {
  * depending on the state of the app
  */
 class NotificationManager {
+  static instance: NotificationManager | undefined;
+
   /**
    * Navigation object from react-navigation
    */
-  _navigation;
+  _navigation!: NotificationNavigation;
   /**
    * Array containing the id of the transaction that should be
    * displayed while interacting with a notification
    */
-  _transactionToView;
+  _transactionToView!: (string | number)[];
   /**
    * Boolean based on the current state of the app
    */
-  _backgroundMode;
+  _backgroundMode!: boolean;
 
   /**
    * Object containing watched transaction ids list by transaction nonce
    */
-  _transactionsWatchTable = {};
+  _transactionsWatchTable: Record<string, string[]> = {};
 
-  _transactionFailedListener;
+  _transactionFailedListener: unknown;
 
-  _transactionConfirmedListener;
+  _transactionConfirmedListener: unknown;
 
-  _transactionSpeedupListener;
+  _transactionSpeedupListener: unknown;
 
-  _handleAppStateChange = (appState) => {
+  _showTransactionNotification!: NotificationCallback;
+  _hideTransactionNotification!: NotificationCallback;
+  _showSimpleNotification!: NotificationCallback;
+  _removeNotificationById!: (id: string) => unknown;
+
+  _handleAppStateChange = (appState: string) => {
     this._backgroundMode = appState === 'background';
   };
 
-  _viewTransaction = (id) => {
+  _viewTransaction = (id: string) => {
     this._transactionToView.push(id);
     this.goTo('TransactionsHome');
   };
 
-  _removeListeners = () => {
+  // TODO(ts-migration): callers pass a transaction id that is ignored; kept unchanged from the JS implementation
+  _removeListeners: (transactionId?: string) => void = () => {
     Engine.controllerMessenger.tryUnsubscribe(
       'TransactionController:transactionConfirmed',
-      this._transactionConfirmedListener,
+      this._transactionConfirmedListener as never,
     );
 
     Engine.controllerMessenger.tryUnsubscribe(
       'TransactionController:transactionFailed',
-      this._transactionFailedListener,
+      this._transactionFailedListener as never,
     );
 
     Engine.controllerMessenger.tryUnsubscribe(
       'TransactionController:speedupTransactionAdded',
-      this._transactionSpeedupListener,
+      this._transactionSpeedupListener as never,
     );
   };
 
-  _showNotification = async (data) => {
+  _showNotification = async (data: NotificationData) => {
     if (this._backgroundMode) {
       const { title, message } = constructTitleAndMessage(data);
       const id = data?.transaction?.id || '';
@@ -150,7 +215,7 @@ class NotificationManager {
         this._transactionToView.push(id);
       }
 
-      const pushData = {
+      const pushData: PushNotificationData = {
         channelId: ChannelId.DEFAULT_NOTIFICATION_CHANNEL_ID,
         title,
         body: message,
@@ -168,7 +233,12 @@ class NotificationManager {
       } else {
         pushData.userInfo = extraData;
       }
-      await NotificationsService.displayNotification(pushData);
+      // TODO(ts-migration): NotificationService expects a typed Notification; push payload kept unchanged from the JS implementation
+      await NotificationsService.displayNotification(
+        pushData as unknown as Parameters<
+          typeof NotificationsService.displayNotification
+        >[0],
+      );
     } else {
       this._showTransactionNotification({
         autodismiss: data.duration,
@@ -178,11 +248,11 @@ class NotificationManager {
     }
   };
 
-  _failedCallback = (transactionMeta) => {
+  _failedCallback = (transactionMeta: TransactionMeta) => {
     // If it fails we hide the pending tx notification
     this._removeNotificationById(transactionMeta.id);
     const transaction =
-      this._transactionsWatchTable[transactionMeta.txParams.nonce];
+      this._transactionsWatchTable[transactionMeta.txParams.nonce as string];
     transaction &&
       transaction.length &&
       setTimeout(() => {
@@ -195,14 +265,20 @@ class NotificationManager {
         });
         // Clean up
         this._removeListeners(transactionMeta.id);
-        delete this._transactionsWatchTable[transactionMeta.txParams.nonce];
+        delete this._transactionsWatchTable[
+          transactionMeta.txParams.nonce as string
+        ];
       }, 2000);
   };
 
-  _confirmedCallback = (transactionMeta, originalTransaction) => {
+  _confirmedCallback = (
+    transactionMeta: TransactionMeta,
+    originalTransaction: WatchedTransaction,
+  ) => {
     // Once it's confirmed we hide the pending tx notification
     this._removeNotificationById(transactionMeta.id);
-    this._transactionsWatchTable[transactionMeta.txParams.nonce].length &&
+    this._transactionsWatchTable[transactionMeta.txParams.nonce as string]
+      .length &&
       setTimeout(() => {
         // Then we show the success notification
         this._showNotification({
@@ -210,7 +286,9 @@ class NotificationManager {
           autoHide: true,
           transaction: {
             id: transactionMeta.id,
-            nonce: `${hexToBN(transactionMeta.txParams.nonce).toString()}`,
+            nonce: `${hexToBN(
+              transactionMeta.txParams.nonce as string,
+            ).toString()}`,
           },
           duration: 5000,
         });
@@ -226,7 +304,9 @@ class NotificationManager {
         // Detect assets and tokens for ERC20 txs
         // Detect assets for ERC721 txs
         // right after a transaction was confirmed
-        const pollPromises = [
+        const pollPromises: Promise<unknown>[] = [
+          // TODO(ts-migration): refresh() is typed to require networkClientIds; called without them as in the JS implementation
+          // @ts-expect-error TS2554 - legacy no-arg call
           AccountTrackerController.refresh(),
           TokenBalancesController.updateBalancesByChainId({
             chainId: transactionMeta.chainId,
@@ -250,11 +330,13 @@ class NotificationManager {
         ReviewManager.promptReview();
 
         this._removeListeners(transactionMeta.id);
-        delete this._transactionsWatchTable[transactionMeta.txParams.nonce];
+        delete this._transactionsWatchTable[
+          transactionMeta.txParams.nonce as string
+        ];
       }, 2000);
   };
 
-  _speedupCallback = (transactionMeta) => {
+  _speedupCallback = (transactionMeta: TransactionMeta) => {
     this.watchSubmittedTransaction(transactionMeta, true);
     setTimeout(() => {
       this._showNotification({
@@ -262,7 +344,9 @@ class NotificationManager {
         type: 'speedup',
         transaction: {
           id: transactionMeta.id,
-          nonce: `${hexToBN(transactionMeta.txParams.nonce).toString()}`,
+          nonce: `${hexToBN(
+            transactionMeta.txParams.nonce as string,
+          ).toString()}`,
         },
       });
     }, 2000);
@@ -272,11 +356,11 @@ class NotificationManager {
    * Creates a NotificationManager instance
    */
   constructor(
-    _navigation,
-    _showTransactionNotification,
-    _hideTransactionNotification,
-    _showSimpleNotification,
-    _removeNotificationById,
+    _navigation: NotificationNavigation,
+    _showTransactionNotification: NotificationCallback,
+    _hideTransactionNotification: NotificationCallback,
+    _showSimpleNotification: NotificationCallback,
+    _removeNotificationById: (id: string) => unknown,
   ) {
     if (!NotificationManager.instance) {
       this._navigation = _navigation;
@@ -296,11 +380,11 @@ class NotificationManager {
   /**
    * Navigates to a specific view
    */
-  goTo(view) {
+  goTo(view: string) {
     this._navigation.navigate(view);
   }
 
-  onMessageReceived(data) {
+  onMessageReceived(data: NotificationData) {
     this._showNotification(data);
   }
 
@@ -314,14 +398,14 @@ class NotificationManager {
    * Sets the id of the transaction that should
    * be displayed in memory
    */
-  setTransactionToView = (id) => {
+  setTransactionToView = (id: string | number) => {
     this._transactionToView.push(id);
   };
 
   /**
    * Shows a notification with title and description
    */
-  showSimpleNotification = (data) => {
+  showSimpleNotification = (data: SimpleNotificationData) => {
     const id = Date.now();
     this._showSimpleNotification({
       id,
@@ -338,27 +422,33 @@ class NotificationManager {
    * and generates the corresponding notification
    * based on the status of the transaction (failed or confirmed)
    */
-  watchSubmittedTransaction(transaction, speedUp = false) {
+  watchSubmittedTransaction(transaction: WatchedTransaction, speedUp = false) {
     if (transaction.silent) return false;
     const { TransactionController } = Engine.context;
     const transactionMeta = TransactionController.state.transactions.find(
       ({ id }) => id === transaction.id,
     );
 
-    const nonce = transactionMeta.txParams.nonce;
+    // TODO(ts-migration): the watched transaction is assumed to exist in state; kept unchanged from the JS implementation
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+    const nonce = transactionMeta!.txParams.nonce as string;
     // First we show the pending tx notification if is not an speed up tx
     !speedUp &&
       this._showNotification({
         type: 'pending',
         autoHide: false,
         transaction: {
-          id: transactionMeta.id,
+          // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+          id: transactionMeta!.id,
         },
       });
 
+    // eslint-disable-next-line @typescript-eslint/no-unused-expressions -- kept unchanged from the JS implementation
     this._transactionsWatchTable[nonce]
-      ? this._transactionsWatchTable[nonce].push(transactionMeta.id)
-      : (this._transactionsWatchTable[nonce] = [transactionMeta.id]);
+      ? // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+        this._transactionsWatchTable[nonce].push(transactionMeta!.id)
+      : // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+        (this._transactionsWatchTable[nonce] = [transactionMeta!.id]);
 
     this._transactionConfirmedListener =
       Engine.controllerMessenger.subscribeOnceIf(
@@ -372,10 +462,12 @@ class NotificationManager {
     this._transactionFailedListener =
       Engine.controllerMessenger.subscribeOnceIf(
         'TransactionController:transactionFailed',
+        // TODO(ts-migration): the transactionFailed payload is `{ transactionMeta, error }`; handler kept unchanged from the JS implementation (types only)
         (transactionMeta) => {
-          this._failedCallback(transactionMeta);
+          this._failedCallback(transactionMeta as unknown as TransactionMeta);
         },
-        (transactionMeta) => transactionMeta.id === transaction.id,
+        (transactionMeta) =>
+          (transactionMeta as unknown as TransactionMeta).id === transaction.id,
       );
 
     this._transactionSpeedupListener =
@@ -387,7 +479,9 @@ class NotificationManager {
         (transactionMeta) => transactionMeta.id === transaction.id,
       );
 
-    const smartTransactionListener = async (smartTransaction) => {
+    const smartTransactionListener = async (
+      smartTransaction: SmartTransaction,
+    ) => {
       if (smartTransaction.status === SmartTransactionStatuses.PENDING) {
         return;
       }
@@ -399,9 +493,10 @@ class NotificationManager {
         // If the smart transaction is not cancelled, notifications are already handled.
         return;
       }
+      // TODO(ts-migration): filterToCurrentNetwork is no longer part of getTransactions' options; kept unchanged from the JS implementation
       const transactions = TransactionController.getTransactions({
         filterToCurrentNetwork: false,
-      });
+      } as unknown as Parameters<typeof TransactionController.getTransactions>[0]);
       const foundTransaction = transactions.find(
         (tx) => tx.id === smartTransaction.transactionId,
       );
@@ -422,7 +517,7 @@ class NotificationManager {
   /**
    * Generates a notification for an incoming transaction
    */
-  gotIncomingTransaction = async (incomingTransactions) => {
+  gotIncomingTransaction = async (incomingTransactions: TransactionMeta[]) => {
     try {
       const { AccountTrackerController, AccountsController } = Engine.context;
 
@@ -441,9 +536,9 @@ class NotificationManager {
         .reverse()
         .filter(
           (tx) =>
-            safeToChecksumAddress(tx.txParams?.to) ===
+            safeToChecksumAddress(tx.txParams?.to as string) ===
               selectedInternalAccountChecksummedAddress &&
-            safeToChecksumAddress(tx.txParams?.from) !==
+            safeToChecksumAddress(tx.txParams?.from as string) !==
               selectedInternalAccountChecksummedAddress &&
             tx.status === TransactionStatus.confirmed &&
             tx.time > oldestTimeAllowed,
@@ -453,9 +548,11 @@ class NotificationManager {
         return;
       }
 
-      const nonce = hexToBN(filteredTransactions[0].txParams.nonce).toString();
+      const nonce = hexToBN(
+        filteredTransactions[0].txParams.nonce as string,
+      ).toString();
       const amount = renderFromWei(
-        hexToBN(filteredTransactions[0].txParams.value),
+        hexToBN(filteredTransactions[0].txParams.value as string),
       );
       const id = filteredTransactions[0]?.id;
 
@@ -472,6 +569,8 @@ class NotificationManager {
       });
 
       // Update balance upon detecting a new incoming transaction
+      // TODO(ts-migration): refresh() is typed to require networkClientIds; called without them as in the JS implementation
+      // @ts-expect-error TS2554 - legacy no-arg call
       AccountTrackerController.refresh();
     } catch (error) {
       Logger.log(
@@ -483,7 +582,7 @@ class NotificationManager {
   };
 }
 
-let instance;
+let instance: NotificationManager | undefined;
 
 export default {
   init({
@@ -492,6 +591,12 @@ export default {
     hideCurrentNotification,
     showSimpleNotification,
     removeNotificationById,
+  }: {
+    navigation: NotificationNavigation;
+    showTransactionNotification: NotificationCallback;
+    hideCurrentNotification: NotificationCallback;
+    showSimpleNotification: NotificationCallback;
+    removeNotificationById: (id: string) => unknown;
   }) {
     instance = new NotificationManager(
       navigation,
@@ -502,22 +607,22 @@ export default {
     );
     return instance;
   },
-  watchSubmittedTransaction(transaction) {
+  watchSubmittedTransaction(transaction: WatchedTransaction) {
     return instance?.watchSubmittedTransaction(transaction);
   },
   getTransactionToView() {
     return instance?.getTransactionToView();
   },
-  setTransactionToView(id) {
+  setTransactionToView(id: string | number) {
     return instance?.setTransactionToView(id);
   },
-  gotIncomingTransaction(incomingTransactions) {
+  gotIncomingTransaction(incomingTransactions: TransactionMeta[]) {
     return instance?.gotIncomingTransaction(incomingTransactions);
   },
-  showSimpleNotification(data) {
+  showSimpleNotification(data: SimpleNotificationData) {
     return instance?.showSimpleNotification(data);
   },
-  onMessageReceived(data) {
+  onMessageReceived(data: NotificationData) {
     return instance?.onMessageReceived(data);
   },
 };

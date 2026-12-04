@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-shadow -- kept unchanged from the JS implementation */
 import * as Keychain from 'react-native-keychain'; // eslint-disable-line import/no-namespace
 import { Encryptor, LEGACY_DERIVATION_OPTIONS } from './Encryptor';
 import { strings } from '../../locales/i18n';
@@ -13,7 +14,7 @@ import {
 } from '../constants/storage';
 import Device from '../util/device';
 
-const privates = new WeakMap();
+const privates = new WeakMap<SecureKeychain, { code: string }>();
 const encryptor = new Encryptor({
   keyDerivationOptions: LEGACY_DERIVATION_OPTIONS,
 });
@@ -37,9 +38,11 @@ import { MetricsEventBuilder } from './Analytics/MetricsEventBuilder';
  * the phone's keychain
  */
 class SecureKeychain {
+  static instance: SecureKeychain | undefined;
+
   isAuthenticating = false;
 
-  constructor(code) {
+  constructor(code: string) {
     if (!SecureKeychain.instance) {
       privates.set(this, { code });
       SecureKeychain.instance = this;
@@ -48,20 +51,28 @@ class SecureKeychain {
     return SecureKeychain.instance;
   }
 
-  encryptPassword(password) {
-    return encryptor.encrypt(privates.get(this).code, { password });
+  encryptPassword(password: string) {
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+    return encryptor.encrypt(privates.get(this)!.code, { password });
   }
 
-  decryptPassword(str) {
-    return encryptor.decrypt(privates.get(this).code, str);
+  decryptPassword(str: string) {
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+    return encryptor.decrypt(privates.get(this)!.code, str) as Promise<{
+      password: string;
+    }>;
   }
 }
-let instance;
+let instance: SecureKeychain | undefined;
+
+type SecureKeychainType = 'BIOMETRICS' | 'PASSCODE' | 'REMEMBER_ME';
 
 export default {
-  init(salt) {
+  init(salt: string) {
     instance = new SecureKeychain(salt);
 
+    // TODO(ts-migration): Device.isAndroid is referenced, not called (always truthy); kept unchanged from the JS implementation (types only)
+    // @ts-expect-error TS2774 - function reference used as condition
     if (Device.isAndroid && Keychain.SECURITY_LEVEL?.SECURE_HARDWARE)
       MetaMetrics.getInstance().trackEvent(
         MetricsEventBuilder.createEventBuilder(
@@ -74,7 +85,8 @@ export default {
   },
 
   getInstance() {
-    return instance;
+    // TODO(ts-migration): callers assume init() has run
+    return instance as SecureKeychain;
   },
 
   getSupportedBiometryType() {
@@ -96,9 +108,10 @@ export default {
     if (instance) {
       try {
         instance.isAuthenticating = true;
-        const keychainObject = await Keychain.getGenericPassword(
+        // TODO(ts-migration): getGenericPassword resolves to `false` when nothing is stored; `.password` is then undefined (kept unchanged from the JS implementation)
+        const keychainObject = (await Keychain.getGenericPassword(
           defaultOptions,
-        );
+        )) as Keychain.UserCredentials;
         if (keychainObject.password) {
           const encryptedPassword = keychainObject.password;
           const decrypted = await instance.decryptPassword(encryptedPassword);
@@ -109,14 +122,17 @@ export default {
         instance.isAuthenticating = false;
       } catch (error) {
         instance.isAuthenticating = false;
-        throw new Error(error.message);
+        throw new Error((error as Error).message);
       }
     }
     return null;
   },
 
-  async setGenericPassword(password, type) {
-    const authOptions = {
+  async setGenericPassword(
+    password: string,
+    type?: SecureKeychainType | string,
+  ): Promise<boolean | void> {
+    const authOptions: Keychain.Options = {
       accessible: Keychain.ACCESSIBLE.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
     };
 
@@ -144,7 +160,8 @@ export default {
       return await this.resetGenericPassword();
     }
 
-    const encryptedPassword = await instance.encryptPassword(password);
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+    const encryptedPassword = await instance!.encryptPassword(password);
     await Keychain.setGenericPassword('metamask-user', encryptedPassword, {
       ...defaultOptions,
       ...authOptions,
@@ -163,9 +180,10 @@ export default {
           await this.getGenericPassword();
         } catch (error) {
           // Specifically check for user cancellation
-          if (error.message === 'User canceled the operation.') {
+          if ((error as Error).message === 'User canceled the operation.') {
             // Store password without biometrics
-            const encryptedPassword = await instance.encryptPassword(password);
+            // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+            const encryptedPassword = await instance!.encryptPassword(password);
             await Keychain.setGenericPassword(
               'metamask-user',
               encryptedPassword,
@@ -208,5 +226,5 @@ export default {
     BIOMETRICS: 'BIOMETRICS',
     PASSCODE: 'PASSCODE',
     REMEMBER_ME: 'REMEMBER_ME',
-  },
+  } as const,
 };
