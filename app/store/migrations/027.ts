@@ -1,21 +1,60 @@
 import { NetworkType } from '@metamask/controller-utils';
 
+interface LegacyTransactionMeta {
+  chainId?: string;
+  rawTransaction?: string;
+  transactionHash?: string;
+  origin?: string;
+  time?: number;
+  transaction?: Record<string, unknown>;
+}
+
+interface LegacyNetworkConfiguration {
+  chainId?: string;
+  rpcUrl?: string;
+}
+
+interface LegacyProviderConfig {
+  chainId?: string;
+  type?: string;
+}
+
+interface LegacyNetworkControllerState {
+  providerConfig?: LegacyProviderConfig;
+  networkConfigurations?: Record<string, LegacyNetworkConfiguration>;
+}
+
+interface LegacyState {
+  engine: {
+    backgroundState: {
+      TransactionController?: {
+        transactions?: LegacyTransactionMeta[];
+        submitHistory?: unknown[];
+      };
+      NetworkController?: LegacyNetworkControllerState;
+    };
+  };
+}
+
 /**
  * Populate the submitHistory in the TransactionController using any
  * transaction metadata entries that have a rawTransaction value.
- * @param {any} state - Redux state
+ * @param state - Redux state
  * @returns
  */
-export default function migrate(state) {
-  const backgroundState = state.engine.backgroundState;
+export default function migrate(state: unknown) {
+  const legacyState = state as LegacyState;
+  const backgroundState = legacyState.engine.backgroundState;
 
   const transactionControllerState = backgroundState.TransactionController;
 
   if (!transactionControllerState) return state;
 
   const transactions = transactionControllerState.transactions || [];
-  const networkControllerState = backgroundState.NetworkController || {};
-  const providerConfig = networkControllerState.providerConfig || {};
+  const networkControllerState =
+    backgroundState.NetworkController || ({} as LegacyNetworkControllerState);
+  const providerConfig =
+    networkControllerState.providerConfig || ({} as LegacyProviderConfig);
 
   const networkConfigurations =
     networkControllerState.networkConfigurations || {};
@@ -51,7 +90,9 @@ export default function migrate(state) {
       };
     });
 
-  state.engine.backgroundState.TransactionController.submitHistory =
+  // transactionControllerState is the same object as TransactionController here.
+  // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+  legacyState.engine.backgroundState.TransactionController!.submitHistory =
     submitHistory;
 
   return state;

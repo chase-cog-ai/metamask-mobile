@@ -1,4 +1,8 @@
 import migrate, { controllerList } from './028';
+import { hasProperty, isObject } from '@metamask/utils';
+import { captureException } from '@sentry/react-native';
+import { deepJSONParse } from '../../util/general';
+import FilesystemStorage from 'redux-persist-filesystem-storage';
 
 jest.mock('@metamask/utils', () => ({
   hasProperty: jest.fn(),
@@ -35,13 +39,9 @@ describe('Migration #28', () => {
     const result = await migrate(state);
 
     expect(result).toEqual(state);
-    expect(
-      require('@sentry/react-native').captureException,
-    ).toHaveBeenCalledWith(expect.any(Error));
-    expect(
-      require('@sentry/react-native').captureException,
-    ).toHaveBeenCalledTimes(1);
-    expect(require('@metamask/utils').isObject).toHaveBeenCalledTimes(1);
+    expect(captureException).toHaveBeenCalledWith(expect.any(Error));
+    expect(captureException).toHaveBeenCalledTimes(1);
+    expect(isObject).toHaveBeenCalledTimes(1);
   });
 
   it('should return state unchanged if engine already exists in state', async () => {
@@ -49,10 +49,8 @@ describe('Migration #28', () => {
     const result = await migrate(state);
 
     expect(result).toEqual(state);
-    expect(
-      require('redux-persist-filesystem-storage').getItem,
-    ).not.toHaveBeenCalled();
-    expect(require('@metamask/utils').isObject).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(FilesystemStorage).getItem).not.toHaveBeenCalled();
+    expect(isObject).toHaveBeenCalledTimes(1);
   });
 
   it('should properly migrate state', async () => {
@@ -65,12 +63,14 @@ describe('Migration #28', () => {
     const deepJSONParseMock = jest.fn().mockReturnValue(persistedData);
     const hasPropertyMock = jest.fn().mockReturnValue(false);
 
-    require('@metamask/utils').isObject.mockReturnValue(true);
-    require('../../util/general').deepJSONParse = deepJSONParseMock;
-    require('redux-persist-filesystem-storage').getItem = getItemMock;
-    require('redux-persist-filesystem-storage').setItem = setItemMock;
-    require('redux-persist-filesystem-storage').removeItem = removeItemMock;
-    require('@metamask/utils').hasProperty = hasPropertyMock;
+    jest.mocked(isObject).mockReturnValue(true);
+    jest.mocked(deepJSONParse).mockImplementation(deepJSONParseMock);
+    jest.mocked(FilesystemStorage).getItem.mockImplementation(getItemMock);
+    jest.mocked(FilesystemStorage).setItem.mockImplementation(setItemMock);
+    jest
+      .mocked(FilesystemStorage)
+      .removeItem.mockImplementation(removeItemMock);
+    jest.mocked(hasProperty).mockImplementation(hasPropertyMock);
 
     const state = {};
     const result = await migrate(state);
@@ -110,8 +110,6 @@ describe('Migration #28', () => {
     expect(setItemMock).toHaveBeenCalledWith('persist:root', mockValue, true);
     expect(removeItemMock).toHaveBeenCalledTimes(controllerList.length);
     expect(result).toEqual({ engine: { backgroundState: mockEngine } });
-    expect(
-      require('@sentry/react-native').captureException,
-    ).not.toHaveBeenCalled();
+    expect(captureException).not.toHaveBeenCalled();
   });
 });
